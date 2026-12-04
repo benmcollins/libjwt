@@ -234,13 +234,14 @@ static int openssl_sign_sha_pem(jwt_t *jwt, char **out, unsigned int *len,
 	if (EVP_DigestSignInit(mdctx, &pkey_ctx, alg, NULL, pkey) != 1)
 		SIGN_ERROR("Failued to initialize digest"); // LCOV_EXCL_LINE
 
-	/* Required for RSA-PSS */
+	/* Required for RSA-PSS. RFC 7518 3.5: the salt is the same size as
+	 * the hash. OpenSSL reports failure as 0 or a negative value. */
 	if (type == EVP_PKEY_RSA_PSS) {
 		if (EVP_PKEY_CTX_set_rsa_padding(pkey_ctx,
-						RSA_PKCS1_PSS_PADDING) < 0)
+						RSA_PKCS1_PSS_PADDING) <= 0)
 			SIGN_ERROR("Error setting RSASSA-PSS padding"); // LCOV_EXCL_LINE
 		if (EVP_PKEY_CTX_set_rsa_pss_saltlen(pkey_ctx,
-						RSA_PSS_SALTLEN_DIGEST) < 0)
+						RSA_PSS_SALTLEN_DIGEST) <= 0)
 			SIGN_ERROR("Error setting RSASSA-PSS salt length"); // LCOV_EXCL_LINE
 	}
 
@@ -429,12 +430,15 @@ static int openssl_verify_sha_pem(jwt_t *jwt, const char *head,
 	if (EVP_DigestVerifyInit(mdctx, &pkey_ctx, alg, NULL, pkey) != 1)
 		VERIFY_ERROR("Error initializing mdctx"); // LCOV_EXCL_LINE
 
+	/* RFC 7518 3.5: the salt is the same size as the hash. Require
+	 * exactly that, as the signing path and the GnuTLS and MbedTLS
+	 * backends do. RSA_PSS_SALTLEN_AUTO would accept any salt length. */
 	if (type == EVP_PKEY_RSA_PSS) {
 		if (EVP_PKEY_CTX_set_rsa_padding(pkey_ctx,
-						 RSA_PKCS1_PSS_PADDING) < 0)
+						 RSA_PKCS1_PSS_PADDING) <= 0)
 			VERIFY_ERROR("Error setting RSASSA-PSS padding"); // LCOV_EXCL_LINE
 		if (EVP_PKEY_CTX_set_rsa_pss_saltlen(pkey_ctx,
-						     RSA_PSS_SALTLEN_AUTO) < 0)
+						     RSA_PSS_SALTLEN_DIGEST) <= 0)
 			VERIFY_ERROR("Error setting RSASSA-PSS salt length"); // LCOV_EXCL_LINE
 	}
 
