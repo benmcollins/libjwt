@@ -3540,7 +3540,10 @@ jwk_set_t *jwks_create_fromkey_file(const char *file_name, unsigned int flags);
  *
  * @p param selects the key geometry, interpreted by @p kty (NULL or "" picks a
  * sensible default):
- *  - EC: the curve — ``"P-256"`` (default), ``"P-384"``, ``"P-521"``, ``"secp256k1"``
+ *  - EC: the curve — ``"P-256"`` (default), ``"P-384"``, ``"P-521"``,
+ *    ``"secp256k1"``. With an ``ES*`` @p alg the default is that algorithm's
+ *    curve instead (``"P-384"`` for ::JWT_ALG_ES384, ``"secp256k1"`` for
+ *    ::JWT_ALG_ES256K, and so on)
  *  - OKP: the curve — ``"Ed25519"`` (default), ``"Ed448"``, ``"X25519"``, ``"X448"``
  *  - RSA: the modulus size in bits — ``"2048"`` (default), ``"3072"``, ``"4096"``
  *  - oct: the key size in bits — ``"256"`` (default), ``"384"``, ``"512"``
@@ -3550,7 +3553,10 @@ jwk_set_t *jwks_create_fromkey_file(const char *file_name, unsigned int flags);
  * JWK ``"alg"``), distinguishes RSA (``RS*``) from RSA-PSS (``PS*``) for
  * ``kty=RSA``, and is REQUIRED for AKP to pin the ML-DSA variant
  * (``JWT_ALG_ML_DSA_44/65/87``). Pass ::JWT_ALG_NONE for none. It must be
- * compatible with @p kty.
+ * compatible with @p kty, and an ``ES*`` algorithm with the curve: ES256 is
+ * only defined on ``"P-256"``, ES256K on ``"secp256k1"``, ES384 on
+ * ``"P-384"`` and ES512 on ``"P-521"`` (@rfc{7518,3.4}, @rfc{8812,3.2}).
+ * A mismatch is an error on the keyring (jwks_error()), and no key is added.
  *
  * @p flags is a bitwise OR of ::jwk_key_flags_t; ::JWK_KEY_GEN_KID stamps the
  * RFC 7638 thumbprint as the ``"kid"``.

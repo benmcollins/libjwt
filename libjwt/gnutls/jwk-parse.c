@@ -325,10 +325,15 @@ int gnutls_process_ec(jwt_json_t *jwk, jwk_item_t *item)
 	strncpy(item->curve, crv, sizeof(item->curve) - 1);
 	item->curve[sizeof(item->curve) - 1] = '\0';
 
+	/* ec_crv_to_curve() knows the OKP curves too, which an "EC" key must
+	 * not name: GnuTLS would import x as an Ed25519 key, say, under kty
+	 * "EC". Only the NIST curves are EC curves here (GnuTLS has no
+	 * secp256k1). */
 	curve = ec_crv_to_curve(crv);
-	if (curve == GNUTLS_ECC_CURVE_INVALID) {
-		jwt_write_error(item,
-			"Error generating pub key from components");
+	if (curve != GNUTLS_ECC_CURVE_SECP256R1 &&
+	    curve != GNUTLS_ECC_CURVE_SECP384R1 &&
+	    curve != GNUTLS_ECC_CURVE_SECP521R1) {
+		jwt_write_error(item, "Unsupported EC curve [%s]", crv);
 		goto out;
 	}
 

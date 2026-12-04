@@ -457,8 +457,11 @@ struct jwt_crypto_ops {
 	/* Inverse of the process_* ops: parse a native key (PEM or DER) and
 	 * extract its raw components into the neutral jwk_export_t. The common
 	 * jwt_key2jwk() then base64url-encodes them into a JWK. Returns 0 on
-	 * success (out filled), or non-zero if the input is not a parseable
-	 * asymmetric key (the common code then tries the HMAC fallback).
+	 * success (out filled), JWK_EXPORT_UNSUPPORTED if the input parsed as a
+	 * key that no JWK can carry (e.g. an EC key on a curve other than P-256,
+	 * P-384, P-521 or secp256k1), or any other non-zero value if the input
+	 * is not a parseable asymmetric key (the common code then tries the
+	 * HMAC fallback).
 	 * Implemented natively by each backend; NULL if a backend cannot convert
 	 * native keys at all. */
 	int (*key2jwk_params)(const char *key, size_t len, jwk_export_t *out);
@@ -627,10 +630,17 @@ static inline void jwk_export_add(jwk_export_t *out, const char *name,
 	out->nparams++;
 }
 
+/* A key2jwk_params (and jwt_key2jwk()) result: the input parsed as a native
+ * key, but of a kind no JWK can carry, such as an EC key on an unregistered
+ * curve. Unlike an unparseable input it never falls back to an HMAC key: a
+ * PEM that is a key must not turn into an "oct" secret. */
+#define JWK_EXPORT_UNSUPPORTED	2
+
 /* Convert a native key (PEM, DER, or — with JWK_KEY_TRY_HMAC — raw HMAC bytes)
  * into one or more JWK JSON objects appended to @out_array. Backend-neutral:
  * asymmetric parsing is dispatched to jwt_ops->key2jwk_params and the JWK is
- * assembled here. Returns 0 if a key (or HMAC fallback) was produced, else -1. */
+ * assembled here. Returns 0 if a key (or HMAC fallback) was produced,
+ * JWK_EXPORT_UNSUPPORTED for a key no JWK can carry, else -1. */
 JWT_NO_EXPORT
 int jwt_key2jwk(const char *key, size_t len, unsigned int flags,
 		jwt_json_t *out_array);
@@ -838,6 +848,27 @@ static inline jwk_key_type_t jwt_alg_required_kty(jwt_alg_t alg)
 	default:
 		return JWK_KEY_TYPE_NONE;
 	// LCOV_EXCL_STOP
+	}
+}
+
+/* The one JWK "crv" that an ECDSA algorithm is defined on: @rfc{7518,3.4}
+ * for ES256/ES384/ES512 and @rfc{8812,3.2} for ES256K. NULL for every other
+ * algorithm. The key size alone does not pin the curve (secp256k1 and
+ * brainpoolP256r1 are 256-bit curves as well as P-256), so an ES* algorithm
+ * must be checked against this, not just against the key's bits. */
+static inline const char *jwt_alg_ec_curve(jwt_alg_t alg)
+{
+	switch (alg) {
+	case JWT_ALG_ES256:
+		return "P-256";
+	case JWT_ALG_ES256K:
+		return "secp256k1";
+	case JWT_ALG_ES384:
+		return "P-384";
+	case JWT_ALG_ES512:
+		return "P-521";
+	default:
+		return NULL;
 	}
 }
 
