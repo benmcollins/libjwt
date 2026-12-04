@@ -474,11 +474,9 @@ int mbedtls_process_ec(jwt_json_t *jwk, jwk_item_t *item)
 	strncpy(item->curve, crv, sizeof(item->curve) - 1);
 	item->curve[sizeof(item->curve) - 1] = '\0';
 
-	/* An unknown curve and bad x/y points are both pub-key construction
-	 * failures, sharing one message to mirror the OpenSSL parser. */
+	/* The same message as the OpenSSL and GnuTLS parsers. */
 	if (crv_to_psa(crv, &fam, &bits, &fieldlen)) {
-		jwt_write_error(item,
-			"Error generating pub key from components");
+		jwt_write_error(item, "Unsupported EC curve [%s]", crv);
 		goto cleanup;
 	}
 

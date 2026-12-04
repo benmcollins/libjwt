@@ -440,6 +440,17 @@ static void jwk_process_values(jwt_json_t *jwk, jwk_item_t *item)
 		item->alg = jwt_str_alg(jwt_json_str_val(j_alg));
 	}
 
+	/* @rfc{8812,3.2} An EC key whose "alg" is an ECDSA algorithm must be
+	 * on that algorithm's curve: ES256K with "crv":"P-256", or ES256 with
+	 * "crv":"secp256k1", is not a usable key. Other algorithms on an EC key
+	 * (e.g. a JWE "ECDH-ES") are not ES* and are left alone. */
+	if (!item->error && item->kty == JWK_KEY_TYPE_EC &&
+	    jwt_alg_ec_curve(item->alg) != NULL &&
+	    strcmp(item->curve, jwt_alg_ec_curve(item->alg))) {
+		jwt_write_error(item, "JWK alg %s does not match crv %.32s",
+				jwt_alg_str(item->alg), item->curve);
+	}
+
 	/* Check for use (4.2). */
 	j_use = jwt_json_obj_get(jwk, "use");
 	if (j_use && jwt_json_is_string(j_use)) {
@@ -1137,7 +1148,13 @@ jwk_set_t *jwks_load_fromkey(jwk_set_t *jwk_set, const char *key,
 	if (j_array == NULL)
 		return jwk_set; // LCOV_EXCL_LINE
 
-	if (jwt_key2jwk(key, len, flags, j_array)) {
+	switch (jwt_key2jwk(key, len, flags, j_array)) {
+	case 0:
+		break;
+	case JWK_EXPORT_UNSUPPORTED:
+		jwt_write_error(jwk_set, "Unsupported key type or curve");
+		return jwk_set;
+	default:
 		jwt_write_error(jwk_set, "Could not parse key as PEM, DER, "
 				"or HMAC");
 		return jwk_set;
@@ -1296,6 +1313,20 @@ jwk_set_t *jwks_generate(jwk_set_t *jwk_set, jwk_key_type_t kty,
 		jwt_write_error(jwk_set,
 			"Algorithm does not match the requested key type");
 		return jwk_set;
+	}
+
+	/* An ECDSA alg is defined on one curve (@rfc{8812,3.2}): generate on
+	 * it when no curve is given, and refuse another curve rather than
+	 * stamp the alg on a key it cannot be used with. */
+	if (jwt_alg_ec_curve(alg) != NULL) {
+		if (param == NULL || param[0] == '\0') {
+			param = jwt_alg_ec_curve(alg);
+		} else if (strcmp(param, jwt_alg_ec_curve(alg))) {
+			jwt_write_error(jwk_set,
+				"Algorithm %s does not match the requested "
+				"curve", jwt_alg_str(alg));
+			return jwk_set;
+		}
 	}
 
 	if (kty == JWK_KEY_TYPE_OCT) {

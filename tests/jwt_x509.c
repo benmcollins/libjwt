@@ -569,10 +569,9 @@ static const struct {
 	  "rsa_key_2048.crt", MSG_NO_MATCH },
 	{ "\"kty\":\"RSA\",\"n\":\"" RSA_JWK_N "\",\"e\":\"AQABAA\"",
 	  "rsa_key_2048.crt", MSG_NO_MATCH },
-	/* Where a backend takes more than the registered ones: a name of its
-	 * own for the curve, and "x" plus the prime of the field. */
-	{ "\"kty\":\"EC\",\"crv\":\"prime256v1\"," EC_JWK_X "," EC_JWK_Y,
-	  "ec_key_prime256v1.crt", MSG_NO_MATCH },
+	/* What is not the registered form: "x" plus the prime of the field.
+	 * (A name of OpenSSL's own for the curve, "prime256v1", no longer
+	 * loads on any backend since #407; jwt_ec.c covers that.) */
 	{ "\"kty\":\"EC\",\"crv\":\"P-256\","
 	  "\"x\":\"AWPvg3QqQmebBd4__4fknTSSMLwfWiOAF86URKxlI1qy\"," EC_JWK_Y,
 	  "ec_key_prime256v1.crt", MSG_NO_MATCH },

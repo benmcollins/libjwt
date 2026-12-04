@@ -204,7 +204,8 @@ static int ec_curve_info(psa_ecc_family_t fam, size_t bits, char *crv,
 		return 0;
 	}
 
-	return 1; // LCOV_EXCL_LINE
+	/* Not a JWK curve: e.g. brainpool, which MbedTLS parses. */
+	return 1;
 }
 
 /* Import the parsed pk into PSA (with export usage) and emit the JWK components
@@ -248,9 +249,14 @@ static int export_via_psa(mbedtls_pk_context *pk, int is_priv,
 
 	/* EC: the public key exports as 0x04 || X || Y; the private key as the
 	 * raw scalar. */
+	/* A key MbedTLS parsed on a curve that is not a JWK curve (MbedTLS
+	 * parses brainpool keys, for one): no JWK, and no HMAC fallback for it
+	 * either. */
 	if (ec_curve_info(PSA_KEY_TYPE_ECC_GET_FAMILY(type), bits, out->crv,
-			  out->alg))
-		goto out; // LCOV_EXCL_LINE
+			  out->alg)) {
+		ret = JWK_EXPORT_UNSUPPORTED;
+		goto out;
+	}
 
 	field = (bits + 7) / 8;
 

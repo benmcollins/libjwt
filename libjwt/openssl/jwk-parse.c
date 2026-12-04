@@ -656,18 +656,24 @@ cleanup_rsa:
 	return ret;
 }
 
+/* Map a JWK "crv" to its OpenSSL group name. Only the curves registered for
+ * an EC JWK with an algorithm that libjwt implements are accepted (the same
+ * set as the GnuTLS and MbedTLS parsers): passing any other name through
+ * would let OpenSSL load a brainpool curve, or an alias such as
+ * "prime256v1", under a "crv" that is not a JWK curve at all. NULL for any
+ * other name. */
 static const char *ec_crv_to_ossl_name(const char *crv)
 {
-	const char *ret = crv;
-
 	if (!strcmp(crv, "P-256"))
-		ret = "prime256v1";
-	else if (!strcmp(crv, "P-384"))
-		ret = "secp384r1";
-	else if (!strcmp(crv, "P-521"))
-		ret = "secp521r1";
+		return "prime256v1";
+	if (!strcmp(crv, "P-384"))
+		return "secp384r1";
+	if (!strcmp(crv, "P-521"))
+		return "secp521r1";
+	if (!strcmp(crv, "secp256k1"))
+		return "secp256k1";
 
-	return ret;
+	return NULL;
 }
 
 /* For EC Keys (ES256, ES384, ES512) */
@@ -729,6 +735,10 @@ int openssl_process_ec(jwt_json_t *jwk, jwk_item_t *item)
 	}
 
 	ossl_crv = ec_crv_to_ossl_name(crv_str);
+	if (ossl_crv == NULL) {
+		jwt_write_error(item, "Unsupported EC curve [%s]", crv_str);
+		goto cleanup_ec;
+	}
 	set_one_string(build, OSSL_PKEY_PARAM_GROUP_NAME, ossl_crv);
 	pub_key = set_ec_pub_key(build, x, y, ossl_crv);
 	if (pub_key == NULL) {

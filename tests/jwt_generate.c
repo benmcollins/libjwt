@@ -130,6 +130,77 @@ START_TEST(test_generate_errors)
 }
 END_TEST
 
+/* Issue #407: an ES* alg is defined on one curve. jwks_generate() refuses
+ * another curve rather than stamp the alg on a key it cannot be used with,
+ * and with no curve given generates on the alg's own. */
+START_TEST(test_generate_ec_alg_curve)
+{
+	static const struct {
+		const char *param; jwt_alg_t alg; const char *msg;
+	} bad[] = {
+		{ "secp256k1",	JWT_ALG_ES256,
+		  "Algorithm ES256 does not match the requested curve" },
+		{ "P-256",	JWT_ALG_ES256K,
+		  "Algorithm ES256K does not match the requested curve" },
+		{ "P-384",	JWT_ALG_ES256,
+		  "Algorithm ES256 does not match the requested curve" },
+		{ "P-256",	JWT_ALG_ES512,
+		  "Algorithm ES512 does not match the requested curve" },
+		{ "brainpoolP256r1", JWT_ALG_ES256,
+		  "Algorithm ES256 does not match the requested curve" },
+	};
+	static const struct {
+		const char *param; jwt_alg_t alg; const char *crv;
+		jwt_alg_t key_alg;
+	} dflt[] = {
+		{ NULL,	JWT_ALG_ES256,	"P-256",	JWT_ALG_ES256 },
+		{ NULL,	JWT_ALG_ES384,	"P-384",	JWT_ALG_ES384 },
+		{ "",	JWT_ALG_ES512,	"P-521",	JWT_ALG_ES512 },
+		{ NULL,	JWT_ALG_ES256K,	"secp256k1",	JWT_ALG_ES256K },
+		/* No alg: the P-256 default, which the export labels ES256. */
+		{ NULL,	JWT_ALG_NONE,	"P-256",	JWT_ALG_ES256 },
+	};
+	size_t i;
+
+	SET_OPS();
+
+	for (i = 0; i < ARRAY_SIZE(bad); i++) {
+		jwk_set_t *set = jwks_create_generate(JWK_KEY_TYPE_EC,
+						      bad[i].param,
+						      bad[i].alg, 0);
+
+		ck_assert_ptr_nonnull(set);
+		ck_assert_int_ne(jwks_error(set), 0);
+		ck_assert_str_eq(jwks_error_msg(set), bad[i].msg);
+		ck_assert_uint_eq(jwks_item_count(set), 0);
+		jwks_free(set);
+	}
+
+	for (i = 0; i < ARRAY_SIZE(dflt); i++) {
+		jwk_set_t *set = jwks_create_generate(JWK_KEY_TYPE_EC,
+						      dflt[i].param,
+						      dflt[i].alg, 0);
+		const jwk_item_t *k;
+
+		ck_assert_ptr_nonnull(set);
+		k = jwks_item_get(set, 0);
+		if (k == NULL || jwks_item_error(k)) {
+			/* A curve this backend cannot generate (GnuTLS has no
+			 * secp256k1): a clean error, never another curve. */
+			ck_assert(jwks_error(set) || (k && jwks_item_error(k)));
+			ck_assert_int_ne(strcmp(dflt[i].crv, "P-256"), 0);
+		} else {
+			ck_assert_str_eq(jwks_item_curve(k), dflt[i].crv);
+			ck_assert_int_eq(jwks_item_alg(k), dflt[i].key_alg);
+			if (dflt[i].alg != JWT_ALG_NONE)
+				ck_assert_int_eq(gen_check(JWK_KEY_TYPE_EC,
+					dflt[i].param, dflt[i].alg, 0, 1), 1);
+		}
+		jwks_free(set);
+	}
+}
+END_TEST
+
 /* Append to an existing keyring rather than replacing it. */
 START_TEST(test_generate_append)
 {
@@ -162,6 +233,7 @@ static Suite *libjwt_suite(const char *title)
 	tcase_add_loop_test(tc_core, test_generate_optional, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_errors, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_append, 0, i);
+	tcase_add_loop_test(tc_core, test_generate_ec_alg_curve, 0, i);
 
 	tcase_set_timeout(tc_core, 120);
 	suite_add_tcase(s, tc_core);

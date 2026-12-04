@@ -105,6 +105,13 @@ int jwt_key2jwk(const char *key, size_t len, unsigned int flags,
 	r = (jwt_ops->key2jwk_params != NULL)
 		? jwt_ops->key2jwk_params(key, len, &kp) : 1;
 
+	/* A key, but not one a JWK can carry (an EC key on a curve that is not
+	 * a JWK curve): never an HMAC key made of its PEM text. */
+	if (r == JWK_EXPORT_UNSUPPORTED) {
+		jwk_export_clear(&kp);
+		return JWK_EXPORT_UNSUPPORTED;
+	}
+
 	/* Not a parseable key: optionally fall back to a raw HMAC ("oct") key. */
 	if (r != 0 && !(flags & JWK_KEY_TRY_HMAC)) {
 		jwk_export_clear(&kp);

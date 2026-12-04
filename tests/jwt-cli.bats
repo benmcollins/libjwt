@@ -203,6 +203,41 @@ EOF
 	refute_sanitizer
 }
 
+# #407: a PEM key on a curve that is not a JWK curve (brainpool, P-224) is
+# never exported as an EC JWK (OpenSSL used to label brainpool "P-256"), nor,
+# by a backend that parses it, turned into an "oct" key made of its PEM text.
+# Without the HMAC fallback (-m) the error says which it is: "Unsupported key
+# type or curve" means the backend parsed the key, and then the default (HMAC
+# fallback) run must fail the same way. A backend that cannot parse it falls
+# back to "oct" like any other non-key input. Every backend parses at least one.
+@test "key2jwk refuses an EC key on a curve that is not a JWK curve" {
+	parsed=0
+	for pem in ec_key_brainpoolP256r1.pem ec_key_brainpoolP384r1_pub.pem \
+		   ec_key_secp224r1.pem ec_key_secp224r1_pub.pem; do
+		key=${SRCDIR}/tests/keys/pem-unsupported/${pem}
+
+		run ./tools/key2jwk -m -o - ${key}
+		[ "${status}" -ne 0 ]
+		refute_sanitizer
+		if echo "${output}" | grep -q "Unsupported key type or curve"
+		then
+			parsed=$((parsed + 1))
+			run ./tools/key2jwk -o - ${key}
+			[ "${status}" -ne 0 ]
+			refute_sanitizer
+			echo "${output}" | \
+				grep -q "Unsupported key type or curve"
+		else
+			echo "${output}" | \
+				grep -q "Could not parse key as PEM, DER, or HMAC"
+			kty=$(./tools/key2jwk -o - ${key} 2>/dev/null | \
+				grep -v libjwt.io: | jq -r '.keys[0].kty')
+			[ "${kty}" = "oct" ]
+		fi
+	done
+	[ "${parsed}" -gt 0 ]
+}
+
 # A non-key file with --disable-hmac (no HMAC fallback) is flagged in error,
 # exercising key2jwk's jwks_error exit path.
 @test "key2jwk with --disable-hmac rejects a non-key file" {

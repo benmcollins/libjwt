@@ -161,8 +161,9 @@ static int ec_curve_info(gnutls_ecc_curve_t curve, char *crv, char *alg,
 		*field = 66;
 		return 0;
 	default:
-		/* GnuTLS has no secp256k1 (ES256K). */
-		return 1; // LCOV_EXCL_LINE
+		/* Not a JWK curve (GnuTLS parses secp192r1 and secp224r1
+		 * keys), or secp256k1, which GnuTLS does not have. */
+		return 1;
 	}
 }
 
@@ -232,8 +233,13 @@ static int export_ec(gnutls_privkey_t priv, gnutls_pubkey_t pub, int is_priv,
 			goto out; // LCOV_EXCL_LINE
 	}
 
-	if (ec_curve_info(curve, out->crv, out->alg, &field))
-		goto out; // LCOV_EXCL_LINE
+	/* A key GnuTLS parsed on a curve that is not a JWK curve (such as
+	 * secp192r1 or secp224r1): no JWK, and no HMAC fallback for it
+	 * either. */
+	if (ec_curve_info(curve, out->crv, out->alg, &field)) {
+		ret = JWK_EXPORT_UNSUPPORTED;
+		goto out;
+	}
 
 	add_fixed(out, "x", &x, field);
 	add_fixed(out, "y", &y, field);

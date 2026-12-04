@@ -30,44 +30,37 @@
 
 #include "openssl/jwt-openssl.h"
 
-/* Set the alg and crv for an EC key based on its size and group. Leaves both
- * empty on an unknown curve. */
-static void ec_alg_type(EVP_PKEY *pkey, char *crv, char *alg)
+/* Set the alg and crv for an EC key from its named group. The key size does
+ * not identify the curve (brainpoolP256r1 is as much a 256-bit curve as
+ * P-256), so only the groups that are JWK curves map; any other one, or a key
+ * with no named group, returns non-zero rather than labelling foreign
+ * coordinates "P-256". */
+static int ec_alg_type(EVP_PKEY *pkey, char *crv, char *alg)
 {
-	char named_crv[32];
-	const char *a = NULL, *c = NULL;
-	size_t bits = 0;
+	static const struct {
+		const char *group, *crv, *alg;
+	} groups[] = {
+		{ "prime256v1",	"P-256",	"ES256"  },
+		{ "secp384r1",	"P-384",	"ES384"  },
+		{ "secp521r1",	"P-521",	"ES512"  },
+		{ "secp256k1",	"secp256k1",	"ES256K" },
+	};
+	char named_crv[32] = "";
+	size_t i;
 
-	crv[0] = alg[0] = '\0';
-
-	EVP_PKEY_get_size_t_param(pkey, OSSL_PKEY_PARAM_BITS, &bits);
+	/* On failure (explicit curve parameters) named_crv stays empty and
+	 * matches nothing. */
 	EVP_PKEY_get_group_name(pkey, named_crv, sizeof(named_crv), NULL);
 
-	switch (bits) {
-	case 256:
-		if (!strcmp(named_crv, "secp256k1")) {
-			a = "ES256K";
-			c = "secp256k1";
-		} else {
-			a = "ES256";
-			c = "P-256";
+	for (i = 0; i < ARRAY_SIZE(groups); i++) {
+		if (!strcmp(named_crv, groups[i].group)) {
+			strcpy(crv, groups[i].crv);
+			strcpy(alg, groups[i].alg);
+			return 0;
 		}
-		break;
-	case 384:
-		a = "ES384";
-		c = "P-384";
-		break;
-	case 521:
-		a = "ES512";
-		c = "P-521";
-		break;
 	}
 
-	if (a == NULL || c == NULL)
-		return; // LCOV_EXCL_LINE
-
-	strcpy(crv, c);
-	strcpy(alg, a);
+	return 1;
 }
 
 /* Retrieve a single OSSL BIGNUM param as raw big-endian bytes and add it to the
@@ -185,15 +178,19 @@ static void export_mldsa(EVP_PKEY *pkey, int priv, jwk_export_t *out)
 }
 #endif /* LIBJWT_HAVE_ML_DSA */
 
-/* For EC keys (ES256, ES384, ES512, ES256K) */
-static void export_ec(EVP_PKEY *pkey, int priv, jwk_export_t *out)
+/* For EC keys (ES256, ES384, ES512, ES256K). Non-zero on a curve that is not
+ * a JWK curve. */
+static int export_ec(EVP_PKEY *pkey, int priv, jwk_export_t *out)
 {
-	ec_alg_type(pkey, out->crv, out->alg);
+	if (ec_alg_type(pkey, out->crv, out->alg))
+		return 1;
 
 	add_bn(pkey, OSSL_PKEY_PARAM_EC_PUB_X, out, "x");
 	add_bn(pkey, OSSL_PKEY_PARAM_EC_PUB_Y, out, "y");
 	if (priv)
 		add_bn(pkey, OSSL_PKEY_PARAM_PRIV_KEY, out, "d");
+
+	return 0;
 }
 
 /* For OKP keys (Ed25519, Ed448, X25519, X448). Per RFC 8037 a private OKP JWK
@@ -307,7 +304,10 @@ int openssl_key2jwk_params(const char *key, size_t len, jwk_export_t *out)
 
 	case EVP_PKEY_EC:
 		out->kty = JWK_KEY_TYPE_EC;
-		export_ec(pkey, priv, out);
+		if (export_ec(pkey, priv, out)) {
+			EVP_PKEY_free(pkey);
+			return JWK_EXPORT_UNSUPPORTED;
+		}
 		break;
 
 	case EVP_PKEY_ED25519:

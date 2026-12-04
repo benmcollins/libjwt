@@ -223,6 +223,25 @@ static int __check_hmac(jwt_t *jwt)
 	return 1;
 }
 
+/* An ES* algorithm is defined on exactly one curve, and the key's bits do not
+ * pin it: secp256k1 and brainpoolP256r1 are 256-bit curves as well as P-256.
+ * Bind the algorithm to the key's "crv" so that, e.g., a secp256k1 key never
+ * signs or verifies ES256, nor a P-256 key ES256K (@rfc{8812,3.2}). The curve
+ * is the JWK "crv" that every backend's EC parser records, whichever way the
+ * key was loaded (JWK, PEM/DER through key2jwk, or jwks_generate()). */
+static int __check_key_curve(jwt_t *jwt)
+{
+	const char *crv = jwt_alg_ec_curve(jwt->alg);
+
+	if (!strcmp(jwt->key->curve, crv))
+		return 0;
+
+	jwt_write_error(jwt, "Key curve %.32s does not match alg %s",
+			jwt->key->curve, jwt_alg_str(jwt->alg));
+
+	return 1;
+}
+
 static int __check_key_bits(jwt_t *jwt)
 {
 	int key_bits;
@@ -266,21 +285,21 @@ static int __check_key_bits(jwt_t *jwt)
 	case JWT_ALG_ES256K:
 	case JWT_ALG_ES256:
 		if (key_bits == 256)
-			return 0;
+			return __check_key_curve(jwt);
 		jwt_write_error(jwt, "Key needs to be 256 bits: %d bits",
 				key_bits);
 		break;
 
 	case JWT_ALG_ES384:
 		if (key_bits == 384)
-			return 0;
+			return __check_key_curve(jwt);
 		jwt_write_error(jwt, "Key needs to be 384 bits: %d bits",
 				key_bits);
 		break;
 
 	case JWT_ALG_ES512:
 		if (key_bits == 521)
-			return 0;
+			return __check_key_curve(jwt);
 		jwt_write_error(jwt, "Key needs to be 521 bits: %d bits",
 				key_bits);
 		break;
