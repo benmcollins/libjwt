@@ -42,7 +42,7 @@ static jwt_value_error_t jwt_get_str(jwt_json_t *which, jwt_value_t *jval)
 
 	jval->str_val = jwt_json_str_val(val);
 	if (jval->str_val == NULL)
-		jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		jval->error = JWT_VALUE_ERR_INVALID;
 
 	return jval->error;
 }
@@ -108,7 +108,7 @@ static jwt_value_error_t jwt_get_json(jwt_json_t *which, jwt_value_t *jval)
 	/* Only an allocation failure is left. */
 	jval->json_val = jwt_json_serialize(json_val, flags);
 	if (jval->json_val == NULL)
-		jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		jval->error = JWT_VALUE_ERR_INVALID;
 
 	return jval->error;
 }
@@ -135,7 +135,7 @@ static jwt_value_error_t jwt_set_str(jwt_json_t *which, jwt_value_t *jval)
 		return jval->error;
 
 	if (jwt_json_obj_set(which, jval->name, jwt_json_create_str(jval->str_val)))
-		jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		jval->error = JWT_VALUE_ERR_INVALID;
 
 	return jval->error;
 }
@@ -150,7 +150,7 @@ static jwt_value_error_t jwt_set_int(jwt_json_t *which, jwt_value_t *jval)
 
 	if (jwt_json_obj_set(which, jval->name,
 				jwt_json_create_int((jwt_json_int_t)jval->int_val)))
-		jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		jval->error = JWT_VALUE_ERR_INVALID;
 
 	return jval->error;
 }
@@ -164,7 +164,7 @@ static jwt_value_error_t jwt_set_bool(jwt_json_t *which, jwt_value_t *jval)
 		return jval->error;
 
 	if (jwt_json_obj_set(which, jval->name, jwt_json_create_bool(jval->bool_val)))
-		jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		jval->error = JWT_VALUE_ERR_INVALID;
 
 	return jval->error;
 }
@@ -201,7 +201,7 @@ static jwt_value_error_t jwt_set_json(jwt_json_t *which, jwt_value_t *jval)
 			jwt_json_releasep(&json_val);
 		} else if (jwt_json_obj_set(which, jval->name, json_val)) {
 			/* jwt_json_obj_set always steals json_val, even on failure. */
-			jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+			jval->error = JWT_VALUE_ERR_INVALID;
 		}
 	}
 
