@@ -711,6 +711,73 @@ START_TEST(claim_bool_setgetdel)
 }
 END_TEST
 
+/* A member name that is not valid UTF-8. Jansson's json_object_set_new()
+ * rejects it (and still consumes the value); json-c accepts it. */
+#define BAD_NAME	"\xff\xfe"
+#ifdef HAVE_JSON_C
+#define BAD_NAME_RET	JWT_VALUE_ERR_NONE
+#define BAD_NAME_GET	JWT_VALUE_ERR_NONE
+#else
+#define BAD_NAME_RET	JWT_VALUE_ERR_INVALID
+#define BAD_NAME_GET	JWT_VALUE_ERR_NOEXIST
+#endif
+
+START_TEST(claim_invalid_key_name)
+{
+	jwt_builder_auto_t *builder = NULL;
+	jwt_value_error_t ret;
+	jwt_value_t jval;
+
+	SET_OPS();
+
+	builder = jwt_builder_new();
+	ck_assert_ptr_nonnull(builder);
+	ck_assert_int_eq(jwt_builder_error(builder), 0);
+
+	jwt_set_SET_STR(&jval, BAD_NAME, "user");
+	ret = jwt_builder_claim_set(builder, &jval);
+	ck_assert_int_eq(ret, BAD_NAME_RET);
+	ck_assert_int_eq(jval.error, ret);
+	jwt_set_GET_STR(&jval, BAD_NAME);
+	ck_assert_int_eq(jwt_builder_claim_get(builder, &jval), BAD_NAME_GET);
+	jwt_builder_claim_del(builder, BAD_NAME);
+
+	jwt_set_SET_INT(&jval, BAD_NAME, TS_CONST);
+	ret = jwt_builder_claim_set(builder, &jval);
+	ck_assert_int_eq(ret, BAD_NAME_RET);
+	ck_assert_int_eq(jval.error, ret);
+	jwt_set_GET_INT(&jval, BAD_NAME);
+	ck_assert_int_eq(jwt_builder_claim_get(builder, &jval), BAD_NAME_GET);
+	jwt_builder_claim_del(builder, BAD_NAME);
+
+	jwt_set_SET_BOOL(&jval, BAD_NAME, 1);
+	ret = jwt_builder_claim_set(builder, &jval);
+	ck_assert_int_eq(ret, BAD_NAME_RET);
+	ck_assert_int_eq(jval.error, ret);
+	jwt_set_GET_BOOL(&jval, BAD_NAME);
+	ck_assert_int_eq(jwt_builder_claim_get(builder, &jval), BAD_NAME_GET);
+	jwt_builder_claim_del(builder, BAD_NAME);
+
+	/* jwt_set_json() must not release json_val a second time after
+	 * jwt_json_obj_set() fails: obj_set always consumes it. */
+	jwt_set_SET_JSON(&jval, BAD_NAME, "{\"role\":\"user\"}");
+	ret = jwt_builder_claim_set(builder, &jval);
+	ck_assert_int_eq(ret, BAD_NAME_RET);
+	ck_assert_int_eq(jval.error, ret);
+	jwt_set_GET_JSON(&jval, BAD_NAME);
+	ck_assert_int_eq(jwt_builder_claim_get(builder, &jval), BAD_NAME_GET);
+	free(jval.json_val);
+
+	jwt_set_SET_JSON(&jval, BAD_NAME, "[1,2,3]");
+	ret = jwt_builder_header_set(builder, &jval);
+	ck_assert_int_eq(ret, BAD_NAME_RET);
+	ck_assert_int_eq(jval.error, ret);
+	jwt_set_GET_JSON(&jval, BAD_NAME);
+	ck_assert_int_eq(jwt_builder_header_get(builder, &jval), BAD_NAME_GET);
+	free(jval.json_val);
+}
+END_TEST
+
 START_TEST(claim_json_setgetdel)
 {
 	const char exp[] = "eyJhbGciOiJub25lIn0.eyJyb29tcyI6WyJvZ"
@@ -1787,6 +1854,7 @@ static Suite *libjwt_suite(const char *title)
 	tcase_add_loop_test(tc_core, claim_int_setgetdel, 0, i);
 	tcase_add_loop_test(tc_core, claim_bool_setgetdel, 0, i);
 	tcase_add_loop_test(tc_core, claim_json_setgetdel, 0, i);
+	tcase_add_loop_test(tc_core, claim_invalid_key_name, 0, i);
 	tcase_set_timeout(tc_core, 60);
 	suite_add_tcase(s, tc_core);
 
