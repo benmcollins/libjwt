@@ -123,22 +123,62 @@ int jwt_json_obj_has(const jwt_json_t *object, const char *key)
 	       json_object_object_get_ex(to_jc(object), key, NULL);
 }
 
+/* 1 if the NUL-terminated @s is well-formed UTF-8 (RFC 3629): no overlong
+ * encoding, no surrogate (U+D800..U+DFFF), nothing above U+10FFFF and no
+ * truncated or stray continuation byte. The same rules as Jansson's
+ * utf8_check_string(), which json_object_set_new() applies to a key. */
+static int utf8_valid(const char *s)
+{
+	const unsigned char *p = (const unsigned char *)s;
+
+	while (*p) {
+		unsigned char c = *p++;
+		unsigned int cp, min;
+		int n;
+
+		if (c < 0x80)
+			continue;
+		else if (c >= 0xc2 && c <= 0xdf)
+			n = 1, cp = c & 0x1f, min = 0x80;
+		else if (c >= 0xe0 && c <= 0xef)
+			n = 2, cp = c & 0x0f, min = 0x800;
+		else if (c >= 0xf0 && c <= 0xf4)
+			n = 3, cp = c & 0x07, min = 0x10000;
+		else
+			return 0;	/* continuation, 0xc0/0xc1 or 0xf5+ */
+
+		while (n--) {
+			/* A NUL fails this too, so a truncated sequence never
+			 * reads past the terminator. */
+			if ((*p & 0xc0) != 0x80)
+				return 0;
+			cp = (cp << 6) | (*p++ & 0x3f);
+		}
+
+		if (cp < min || cp > 0x10ffff ||
+		    (cp >= 0xd800 && cp <= 0xdfff))
+			return 0;
+	}
+
+	return 1;
+}
+
 int jwt_json_obj_set(jwt_json_t *object, const char *key, jwt_json_t *value)
 {
-	int ret;
+	int ret = -1;
 
-	if (!object || !key || !value)
-		return -1;
-
-	ret = json_object_object_add(to_jc(object), key, to_jc(value));
+	/* Jansson's json_object_set_new() rejects a key that is not valid
+	 * UTF-8; json-c would store it and serialize invalid JSON (RFC 8259
+	 * 8.1). */
+	if (object && key && value && utf8_valid(key))
+		ret = json_object_object_add(to_jc(object), key, to_jc(value));
 
 	/* json_object_object_add only absorbs the reference on success.
-	 * Steal it on failure too so callers have a single ownership
+	 * Steal it on every failure too so callers have a single ownership
 	 * contract (matching Jansson's json_object_set_new): obj_set always
-	 * consumes value. The failure path is an internal json-c allocation
-	 * failure, not reachable from input. */
+	 * consumes value. json_object_put(NULL) is a no-op. */
 	if (ret)
-		json_object_put(to_jc(value)); // LCOV_EXCL_LINE
+		json_object_put(to_jc(value));
 
 	return ret;
 }

@@ -377,7 +377,7 @@ int jwt_builder_setcnf(jwt_builder_t *builder, const char *member,
 		return 1; // LCOV_EXCL_LINE
 
 	if (jwt_json_obj_set(cnf, member, jwt_json_create_str(value)))
-		return 1; // LCOV_EXCL_LINE
+		return 1;
 
 	return builder_set_cnf(builder, cnf);
 }

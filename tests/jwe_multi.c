@@ -213,6 +213,8 @@ START_TEST(add_recipient_errors)
 	ck_assert_int_ne(jwe_recipient_add_header_json(r, NULL, "1"), 0);
 	ck_assert_int_ne(jwe_recipient_add_header_json(r, "x", NULL), 0);
 	ck_assert_int_ne(jwe_recipient_add_header_json(r, "x", "{bad json"), 0);
+	/* #411: a name that is not valid UTF-8, on both JSON backends. */
+	ck_assert_int_ne(jwe_recipient_add_header_json(r, "\xff", "1"), 0);
 
 	/* #358: a bare number or boolean is accepted, a bare null and trailing
 	 * data are refused - alike on both JSON backends. */
