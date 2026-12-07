@@ -711,6 +711,33 @@ START_TEST(claim_bool_setgetdel)
 }
 END_TEST
 
+START_TEST(claim_json_invalid_key_name)
+{
+	jwt_builder_auto_t *builder = NULL;
+	jwt_value_error_t ret;
+	jwt_value_t jval;
+
+	SET_OPS();
+
+	builder = jwt_builder_new();
+	ck_assert_ptr_nonnull(builder);
+	ck_assert_int_eq(jwt_builder_error(builder), 0);
+
+	/* Under Jansson, non-UTF-8 keys are rejected by json_object_set_new(),
+	 * which still consumes json_val; jwt_set_json() must not double-free it.
+	 * Under json-c the key is accepted; either way no UAF or leak occurs. */
+	jwt_set_SET_JSON(&jval, "\xff\xfe", "{\"role\":\"user\"}");
+	ret = jwt_builder_claim_set(builder, &jval);
+	ck_assert(ret == JWT_VALUE_ERR_NONE || ret == JWT_VALUE_ERR_INVALID);
+	ck_assert_int_eq(jval.error, ret);
+
+	jwt_set_SET_JSON(&jval, "\xff\xfe", "[1,2,3]");
+	ret = jwt_builder_header_set(builder, &jval);
+	ck_assert(ret == JWT_VALUE_ERR_NONE || ret == JWT_VALUE_ERR_INVALID);
+	ck_assert_int_eq(jval.error, ret);
+}
+END_TEST
+
 START_TEST(claim_json_setgetdel)
 {
 	const char exp[] = "eyJhbGciOiJub25lIn0.eyJyb29tcyI6WyJvZ"
@@ -1787,6 +1814,7 @@ static Suite *libjwt_suite(const char *title)
 	tcase_add_loop_test(tc_core, claim_int_setgetdel, 0, i);
 	tcase_add_loop_test(tc_core, claim_bool_setgetdel, 0, i);
 	tcase_add_loop_test(tc_core, claim_json_setgetdel, 0, i);
+	tcase_add_loop_test(tc_core, claim_json_invalid_key_name, 0, i);
 	tcase_set_timeout(tc_core, 60);
 	suite_add_tcase(s, tc_core);
 

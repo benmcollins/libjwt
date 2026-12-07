@@ -197,14 +197,12 @@ static jwt_value_error_t jwt_set_json(jwt_json_t *which, jwt_value_t *jval)
 			jval->error = JWT_VALUE_ERR_INVALID;
 	} else {
 		/* Add object at name */
-		if (!jwt_obj_check(which, jval)) {
-			if (jwt_json_obj_set(which, jval->name, json_val))
-				jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
-		}
-
-		/* If things failed, it means we're responsible for this ref */
-		if (jval->error != JWT_VALUE_ERR_NONE)
+		if (jwt_obj_check(which, jval)) {
 			jwt_json_releasep(&json_val);
+		} else if (jwt_json_obj_set(which, jval->name, json_val)) {
+			/* jwt_json_obj_set always steals json_val, even on failure. */
+			jval->error = JWT_VALUE_ERR_INVALID; // LCOV_EXCL_LINE
+		}
 	}
 
 	return jval->error;
