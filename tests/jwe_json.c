@@ -522,6 +522,15 @@ START_TEST(api_nullsafe)
 	ck_assert_int_ne(jwe_builder_add_unprotected_json(builder, NULL, "1"), 0);
 	jwe_builder_error_clear(builder);
 
+	/* #411: ... or a key that is not valid UTF-8, on both JSON backends. */
+	ck_assert_int_ne(jwe_builder_add_protected_json(builder, "\xff", "1"), 0);
+	ck_assert_str_eq(jwe_builder_error_msg(builder),
+			 "Could not set header parameter");
+	jwe_builder_error_clear(builder);
+	ck_assert_int_ne(jwe_builder_add_unprotected_json(builder, "\xff", "1"),
+			 0);
+	jwe_builder_error_clear(builder);
+
 	ck_assert_ptr_null(jwe_checker_decrypt_all(NULL, "x", NULL));
 	ck_assert_ptr_null(jwe_checker_get_aad(NULL, &len));
 

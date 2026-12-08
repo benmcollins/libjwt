@@ -315,6 +315,8 @@ START_TEST(test_errors)
 	ck_assert_int_ne(jwt_builder_setcnf_jwk(builder, NULL), 0);
 	ck_assert_int_ne(jwt_builder_setcnf(NULL, "kid", "v"), 0);
 	ck_assert_int_ne(jwt_builder_setcnf(builder, NULL, "v"), 0);
+	/* #411: a member name that is not valid UTF-8, on both JSON backends. */
+	ck_assert_int_ne(jwt_builder_setcnf(builder, "\xff", "v"), 0);
 	ck_assert_int_ne(jwt_builder_setcnf(builder, "", "v"), 0);
 	ck_assert_int_ne(jwt_builder_setcnf(builder, "kid", NULL), 0);
 

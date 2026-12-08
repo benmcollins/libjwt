@@ -519,6 +519,20 @@ START_TEST(test_sig_scalar_header)
 							       bad[i]), 0);
 	}
 
+	/* #411: a name that is not valid UTF-8 is refused on both JSON
+	 * backends. */
+	{
+		jwt_builder_auto_t *b = jwt_builder_new();
+		jwt_signature_t *sig = jwt_builder_add_signature(b,
+						JWT_ALG_ES256, ec);
+
+		ck_assert_ptr_nonnull(sig);
+		ck_assert_int_ne(jwt_signature_add_protected_json(sig, "\xff",
+								  "1"), 0);
+		ck_assert_int_ne(jwt_signature_add_header_json(sig, "\xff",
+							       "1"), 0);
+	}
+
 	/* A number and a boolean round-trip in the unprotected per-signature
 	 * header as JSON scalars, and the token still verifies. */
 	{

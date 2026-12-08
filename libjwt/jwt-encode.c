@@ -110,7 +110,7 @@ static int signature_set_header(jwt_json_t **obj, const char *key,
 
 	/* obj_set steals the reference to val on success and on failure. */
 	if (jwt_json_obj_set(*obj, key, val))
-		return 1; // LCOV_EXCL_LINE
+		return 1;
 
 	return 0;
 }

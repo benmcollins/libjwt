@@ -341,7 +341,7 @@ int jwe_recipient_add_header_json(jwe_recipient_t *recipient, const char *key,
 
 	/* obj_set steals the reference to val on success and on failure. */
 	if (jwt_json_obj_set(recipient->header, key, val))
-		return 1; // LCOV_EXCL_LINE
+		return 1;
 
 	return 0;
 }
@@ -387,8 +387,8 @@ static int FUNC(add_header_json)(jwe_common_t *__cmd, jwt_json_t *obj,
 
 	/* obj_set steals the reference to val on success and on failure. */
 	if (jwt_json_obj_set(obj, key, val)) {
-		jwt_write_error(__cmd, "Could not set header parameter"); // LCOV_EXCL_LINE
-		return 1; // LCOV_EXCL_LINE
+		jwt_write_error(__cmd, "Could not set header parameter");
+		return 1;
 	}
 
 	return 0;
