@@ -107,7 +107,7 @@ static BIGNUM *set_one_bn(OSSL_PARAM_BLD *build, const char *ossl_name,
 		return NULL;
 
 	bn = BN_bin2bn(bin, len, NULL);
-	jwt_freemem(bin);
+	jwt_scrub_and_free(bin, (size_t)len);
 
 	if (bn == NULL)
 		return NULL; // LCOV_EXCL_LINE
@@ -124,9 +124,26 @@ static void set_one_string(OSSL_PARAM_BLD *build, const char *ossl_name,
 	OSSL_PARAM_BLD_push_utf8_string(build, ossl_name, str, strlen(str));
 }
 
-/* b64url-decodes a single octet and creates an OSSL param. */
+/* Free the params of a key. They hold a copy of its private values, which
+ * OSSL_PARAM_free() does not wipe. */
+static void free_key_params(OSSL_PARAM *params)
+{
+	OSSL_PARAM *p;
+
+	if (params == NULL)
+		return;
+
+	for (p = params; p->key != NULL; p++)
+		OPENSSL_cleanse(p->data, p->data_size);
+
+	OSSL_PARAM_free(params);
+}
+
+/* b64url-decodes a single octet and creates an OSSL param. The length goes in
+ * @out_len, for the caller to wipe a private value with. */
 static unsigned char *set_one_octet(OSSL_PARAM_BLD *build,
-				    const char *ossl_name, jwt_json_t *val)
+				    const char *ossl_name, jwt_json_t *val,
+				    size_t *out_len)
 {
 	unsigned char *bin;
 	const char *str;
@@ -142,6 +159,7 @@ static unsigned char *set_one_octet(OSSL_PARAM_BLD *build,
 		return NULL;
 
 	OSSL_PARAM_BLD_push_octet_string(build, ossl_name, bin, len);
+	*out_len = (size_t)len;
 
 	return bin;
 }
@@ -289,6 +307,7 @@ JWT_NO_EXPORT
 int openssl_process_eddsa(jwt_json_t *jwk, jwk_item_t *item)
 {
 	unsigned char *pub_bin = NULL, *priv_bin = NULL;
+	size_t pub_len = 0, priv_len = 0;
 	OSSL_PARAM *params = NULL;
 	OSSL_PARAM_BLD *build = NULL;
 	EVP_PKEY_CTX *pctx = NULL;
@@ -360,13 +379,15 @@ int openssl_process_eddsa(jwt_json_t *jwk, jwk_item_t *item)
 
 	/* A member that is not base64url, or decodes to nothing, fails here. */
 	if (!priv) {
-		pub_bin = set_one_octet(build, OSSL_PKEY_PARAM_PUB_KEY, x);
+		pub_bin = set_one_octet(build, OSSL_PKEY_PARAM_PUB_KEY, x,
+					&pub_len);
 		if (pub_bin == NULL) {
 			jwt_write_error(item, "Error parsing pub key");
 			goto cleanup_eddsa;
 		}
 	} else {
-		priv_bin = set_one_octet(build, OSSL_PKEY_PARAM_PRIV_KEY, d);
+		priv_bin = set_one_octet(build, OSSL_PKEY_PARAM_PRIV_KEY, d,
+					 &priv_len);
 		if (priv_bin == NULL) {
 			jwt_write_error(item, "Error parsing private key");
 			goto cleanup_eddsa;
@@ -404,11 +425,11 @@ int openssl_process_eddsa(jwt_json_t *jwk, jwk_item_t *item)
 	ret = pkey_to_pem(pkey, item, priv);
 
 cleanup_eddsa:
-	OSSL_PARAM_free(params);
+	free_key_params(params);
 	OSSL_PARAM_BLD_free(build);
 	EVP_PKEY_CTX_free(pctx);
 	jwt_freemem(pub_bin);
-	jwt_freemem(priv_bin);
+	jwt_scrub_and_free(priv_bin, priv_len);
 
 	return ret;
 }
@@ -422,6 +443,7 @@ JWT_NO_EXPORT
 int openssl_process_mldsa(jwt_json_t *jwk, jwk_item_t *item)
 {
 	unsigned char *pub_bin = NULL, *priv_bin = NULL;
+	size_t pub_len = 0, priv_len = 0;
 	OSSL_PARAM *params = NULL;
 	OSSL_PARAM_BLD *build = NULL;
 	EVP_PKEY_CTX *pctx = NULL;
@@ -481,13 +503,14 @@ int openssl_process_mldsa(jwt_json_t *jwk, jwk_item_t *item)
 
 	if (is_priv) {
 		priv_bin = set_one_octet(build, OSSL_PKEY_PARAM_ML_DSA_SEED,
-					 priv);
+					 priv, &priv_len);
 		if (priv_bin == NULL) {
 			jwt_write_error(item, "Error parsing private key (seed)");
 			goto cleanup_mldsa;
 		}
 	} else {
-		pub_bin = set_one_octet(build, OSSL_PKEY_PARAM_PUB_KEY, pub);
+		pub_bin = set_one_octet(build, OSSL_PKEY_PARAM_PUB_KEY, pub,
+					&pub_len);
 		if (pub_bin == NULL) {
 			jwt_write_error(item, "Error parsing pub key");
 			goto cleanup_mldsa;
@@ -524,11 +547,11 @@ int openssl_process_mldsa(jwt_json_t *jwk, jwk_item_t *item)
 	ret = pkey_to_pem(pkey, item, is_priv);
 
 cleanup_mldsa:
-	OSSL_PARAM_free(params);
+	free_key_params(params);
 	OSSL_PARAM_BLD_free(build);
 	EVP_PKEY_CTX_free(pctx);
 	jwt_freemem(pub_bin);
-	jwt_freemem(priv_bin);
+	jwt_scrub_and_free(priv_bin, priv_len);
 
 	return ret;
 }
@@ -640,18 +663,18 @@ int openssl_process_rsa(jwt_json_t *jwk, jwk_item_t *item)
 	ret = pctx_to_pem(pctx, params, item, priv, 0);
 
 cleanup_rsa:
-	OSSL_PARAM_free(params);
+	free_key_params(params);
 	OSSL_PARAM_BLD_free(build);
 	EVP_PKEY_CTX_free(pctx);
 
 	BN_free(bn_n);
 	BN_free(bn_e);
-	BN_free(bn_d);
-	BN_free(bn_p);
-	BN_free(bn_q);
-	BN_free(bn_dp);
-	BN_free(bn_dq);
-	BN_free(bn_qi);
+	BN_clear_free(bn_d);
+	BN_clear_free(bn_p);
+	BN_clear_free(bn_q);
+	BN_clear_free(bn_dp);
+	BN_clear_free(bn_dq);
+	BN_clear_free(bn_qi);
 
 	return ret;
 }
@@ -767,11 +790,11 @@ int openssl_process_ec(jwt_json_t *jwk, jwk_item_t *item)
 	ret = pctx_to_pem(pctx, params, item, priv, priv);
 
 cleanup_ec:
-	OSSL_PARAM_free(params);
+	free_key_params(params);
 	OSSL_PARAM_BLD_free(build);
 	OPENSSL_free(pub_key);
 	EVP_PKEY_CTX_free(pctx);
-	BN_free(bn);
+	BN_clear_free(bn);
 
 	return ret;
 }
@@ -838,10 +861,10 @@ int openssl_generate_pem(jwk_key_type_t kty, const char *param, jwt_alg_t alg,
 	case JWK_KEY_TYPE_RSA: {
 		int is_pss = (alg == JWT_ALG_PS256 || alg == JWT_ALG_PS384 ||
 			      alg == JWT_ALG_PS512);
-		long bits = (param && param[0]) ? strtol(param, NULL, 10) : 2048;
+		unsigned int bits = jwt_rsa_gen_bits(param);
 
-		if (bits < 2048)
-			return 1;
+		if (bits == 0)
+			return 1; // LCOV_EXCL_LINE
 		ctx = EVP_PKEY_CTX_new_from_name(NULL, is_pss ? "RSA-PSS" : "RSA",
 						 NULL);
 		if (ctx == NULL || EVP_PKEY_keygen_init(ctx) <= 0)

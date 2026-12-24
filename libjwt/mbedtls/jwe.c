@@ -502,7 +502,8 @@ static int kw_wrap_raw(const unsigned char *kek, size_t kek_len,
 	ret = 0;
 
 out:
-	jwt_freemem(buf);
+	/* On an error, this still holds CEK octets. */
+	jwt_scrub_and_free(buf, in_len + 8);
 	psa_destroy_key(kid);
 
 	return ret;

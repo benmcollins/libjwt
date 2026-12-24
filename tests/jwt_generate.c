@@ -130,6 +130,57 @@ START_TEST(test_generate_errors)
 }
 END_TEST
 
+/* Issue #413: an RSA size is a plain decimal number from 2048 to 16384. One
+ * that overflows an int must not wrap to a small key (2^32 + 1024 did). */
+START_TEST(test_generate_rsa_bad_size)
+{
+	static const char *const bad[] = {
+		"4294968320", "4294969344", "18446744073709553664",
+		"99999999999999999999999999", "2147483648", "16385", "2047",
+		"0", "-2048", "+2048", " 2048", "2048 ", "2048abc", "0x800",
+	};
+	size_t i;
+
+	SET_OPS();
+
+	for (i = 0; i < ARRAY_SIZE(bad); i++) {
+		jwk_set_t *set = jwks_create_generate(JWK_KEY_TYPE_RSA, bad[i],
+						      JWT_ALG_RS256, 0);
+
+		ck_assert_ptr_nonnull(set);
+		ck_assert_int_ne(jwks_error(set), 0);
+		ck_assert_str_eq(jwks_error_msg(set),
+			"RSA key size must be a number from 2048 to 16384");
+		ck_assert_int_eq(jwks_item_count(set), 0);
+		jwks_free(set);
+	}
+}
+END_TEST
+
+/* No size, or an empty one, is the default of 2048. */
+START_TEST(test_generate_rsa_default_size)
+{
+	static const char *const def[] = { NULL, "" };
+	size_t i;
+
+	SET_OPS();
+
+	for (i = 0; i < ARRAY_SIZE(def); i++) {
+		jwk_set_t *set = jwks_create_generate(JWK_KEY_TYPE_RSA, def[i],
+						      JWT_ALG_RS256, 0);
+		const jwk_item_t *item;
+
+		ck_assert_ptr_nonnull(set);
+		ck_assert_int_eq(jwks_error(set), 0);
+		item = jwks_item_get(set, 0);
+		ck_assert_ptr_nonnull(item);
+		ck_assert_int_eq(jwks_item_error(item), 0);
+		ck_assert_int_eq(jwks_item_key_bits(item), 2048);
+		jwks_free(set);
+	}
+}
+END_TEST
+
 /* Issue #407: an ES* alg is defined on one curve. jwks_generate() refuses
  * another curve rather than stamp the alg on a key it cannot be used with,
  * and with no curve given generates on the alg's own. */
@@ -232,6 +283,8 @@ static Suite *libjwt_suite(const char *title)
 	tcase_add_loop_test(tc_core, test_generate_core, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_optional, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_errors, 0, i);
+	tcase_add_loop_test(tc_core, test_generate_rsa_bad_size, 0, i);
+	tcase_add_loop_test(tc_core, test_generate_rsa_default_size, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_append, 0, i);
 	tcase_add_loop_test(tc_core, test_generate_ec_alg_curve, 0, i);
 

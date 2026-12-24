@@ -585,6 +585,14 @@ void __jwt_freemem(void *ptr);
 JWT_NO_EXPORT
 jwt_t *jwt_new(void);
 
+/* The RSA modulus sizes that jwks_generate() makes. RFC 7518 requires at least
+ * 2048; the maximum is the largest that OpenSSL can use. */
+#define JWT_RSA_GEN_MIN_BITS	2048
+#define JWT_RSA_GEN_MAX_BITS	16384
+
+JWT_NO_EXPORT
+unsigned int jwt_rsa_gen_bits(const char *param);
+
 #define jwt_freemem(__ptr) ({		\
 	if (__ptr) {			\
 		__jwt_freemem(__ptr);	\
