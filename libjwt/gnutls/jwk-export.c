@@ -348,6 +348,7 @@ static int export_mldsa(gnutls_privkey_t priv, gnutls_pubkey_t pub,
 		has_seed = (plain.size > 24 && plain.data[20] == 0x04 &&
 			    plain.data[21] == 0x82 &&
 			    (plain.data[24] == 0x30 || plain.data[24] == 0x80));
+		jwt_cleanse(plain.data, plain.size);
 		gnutls_free(plain.data);
 
 		if (!has_seed) {

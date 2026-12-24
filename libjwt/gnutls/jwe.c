@@ -270,7 +270,8 @@ static int cbc_encrypt(gnutls_cipher_algorithm_t cipher,
 	ret = 0;
 
 out:
-	jwt_freemem(buf);
+	/* On an error, this may still hold the plaintext. */
+	jwt_scrub_and_free(buf, padded);
 	gnutls_cipher_deinit(hd);
 
 	return ret;

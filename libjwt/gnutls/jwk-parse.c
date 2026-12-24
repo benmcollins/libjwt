@@ -119,6 +119,7 @@ static void set_pem(jwk_item_t *item, gnutls_jwk_t *key, int priv)
 		item->pem = dest;
 	}
 
+	jwt_cleanse(out.data, out.size);
 	gnutls_free(out.data);
 }
 
@@ -884,13 +885,11 @@ int gnutls_generate_pem(jwk_key_type_t kty, const char *param, jwt_alg_t alg,
 		break;
 	}
 	case JWK_KEY_TYPE_RSA: {
-		long b = (param && param[0]) ? strtol(param, NULL, 10) : 2048;
-
-		if (b < 2048)
-			return 1;
+		bits = jwt_rsa_gen_bits(param);
+		if (bits == 0)
+			return 1; // LCOV_EXCL_LINE
 		pk = (alg == JWT_ALG_PS256 || alg == JWT_ALG_PS384 ||
 		      alg == JWT_ALG_PS512) ? GNUTLS_PK_RSA_PSS : GNUTLS_PK_RSA;
-		bits = (unsigned int)b;
 		break;
 	}
 #if defined(LIBJWT_HAVE_ML_DSA) && GNUTLS_VERSION_NUMBER >= 0x03080a
@@ -926,8 +925,10 @@ int gnutls_generate_pem(jwk_key_type_t kty, const char *param, jwt_alg_t alg,
 	ret = 0;
 
 out:
-	if (out.data != NULL)
+	if (out.data != NULL) {
+		jwt_cleanse(out.data, out.size);
 		gnutls_free(out.data);
+	}
 	if (key != NULL)
 		gnutls_x509_privkey_deinit(key);
 

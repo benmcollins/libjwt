@@ -785,12 +785,12 @@ int mbedtls_generate_pem(jwk_key_type_t kty, const char *param, jwt_alg_t alg,
 		break;
 	}
 	case JWK_KEY_TYPE_RSA: {
-		long bits = (param && param[0]) ? strtol(param, NULL, 10) : 2048;
+		unsigned int bits = jwt_rsa_gen_bits(param);
 
-		if (bits < 2048)
-			return 1;
+		if (bits == 0)
+			return 1; // LCOV_EXCL_LINE
 		psa_set_key_type(&attr, PSA_KEY_TYPE_RSA_KEY_PAIR);
-		psa_set_key_bits(&attr, (size_t)bits);
+		psa_set_key_bits(&attr, bits);
 		psa_set_key_algorithm(&attr, PSA_ALG_RSA_PSS(PSA_ALG_ANY_HASH));
 		break;
 	}

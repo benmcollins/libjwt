@@ -3545,7 +3545,9 @@ jwk_set_t *jwks_create_fromkey_file(const char *file_name, unsigned int flags);
  *    curve instead (``"P-384"`` for ::JWT_ALG_ES384, ``"secp256k1"`` for
  *    ::JWT_ALG_ES256K, and so on)
  *  - OKP: the curve — ``"Ed25519"`` (default), ``"Ed448"``, ``"X25519"``, ``"X448"``
- *  - RSA: the modulus size in bits — ``"2048"`` (default), ``"3072"``, ``"4096"``
+ *  - RSA: the modulus size in bits — ``"2048"`` (default), ``"3072"``, ``"4096"``.
+ *    Anything but a plain decimal number from 2048 to 16384 is an error. A
+ *    backend may have a lower maximum
  *  - oct: the key size in bits — ``"256"`` (default), ``"384"``, ``"512"``
  *  - AKP (ML-DSA): ignored (the variant comes from @p alg)
  *

@@ -1296,6 +1296,27 @@ static void jwks_generate_oct(jwk_set_t *jwk_set, const char *param,
 	jwks_process_array(jwk_set, arr);
 }
 
+/* The RSA modulus size that the jwks_generate() @param asks for, or 0 if it is
+ * not a plain decimal number in the range we generate. */
+unsigned int jwt_rsa_gen_bits(const char *param)
+{
+	unsigned int bits = 0;
+
+	if (param == NULL || param[0] == '\0')
+		return JWT_RSA_GEN_MIN_BITS;
+
+	for (; *param != '\0'; param++) {
+		if (*param < '0' || *param > '9')
+			return 0;
+		/* Checked per digit, so this cannot overflow. */
+		bits = bits * 10 + (unsigned int)(*param - '0');
+		if (bits > JWT_RSA_GEN_MAX_BITS)
+			return 0;
+	}
+
+	return bits < JWT_RSA_GEN_MIN_BITS ? 0 : bits;
+}
+
 jwk_set_t *jwks_generate(jwk_set_t *jwk_set, jwk_key_type_t kty,
 			 const char *param, jwt_alg_t alg, unsigned int flags)
 {
@@ -1331,6 +1352,13 @@ jwk_set_t *jwks_generate(jwk_set_t *jwk_set, jwk_key_type_t kty,
 
 	if (kty == JWK_KEY_TYPE_OCT) {
 		jwks_generate_oct(jwk_set, param, alg, flags);
+		return jwk_set;
+	}
+
+	if (kty == JWK_KEY_TYPE_RSA && jwt_rsa_gen_bits(param) == 0) {
+		jwt_write_error(jwk_set,
+			"RSA key size must be a number from %d to %d",
+			JWT_RSA_GEN_MIN_BITS, JWT_RSA_GEN_MAX_BITS);
 		return jwk_set;
 	}
 
